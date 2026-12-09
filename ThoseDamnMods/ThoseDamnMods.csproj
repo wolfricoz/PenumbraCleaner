@@ -1,0 +1,40 @@
+<Project Sdk="Dalamud.NET.Sdk/15.0.0">
+
+  <PropertyGroup>
+    <Version>0.3.0.0</Version>
+    <AssemblyName>ThoseDamnMods</AssemblyName>
+    <RootNamespace>ThoseDamnMods</RootNamespace>
+    <Authors>rico</Authors>
+    <Company />
+    <Description>Finds the Penumbra mods no collection uses, the duplicates, and files the rest away.</Description>
+    <PluginPunchline>Eight hundred mods. You use forty.</PluginPunchline>
+    <PluginCategoryTags>Utility</PluginCategoryTags>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!--
+      Pinned so there is exactly one output folder. Without it a build with no platform
+      lands in bin\Release while one with -p:Platform=x64 lands in bin\x64\Release, and the
+      two drift apart silently - which is how a dev plugin location or a packaged zip ends
+      up pointing at yesterday's dll. The game is x64 only, so there is nothing to choose.
+    -->
+    <Platforms>x64</Platforms>
+    <Platform>x64</Platform>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <!--
+    The first package reference in any of these plugins, and pinned to one exact version rather
+    than a range. A float to 6.x would change what LiteDB expects a database file to look like,
+    and the file in question is Penumbra's, not ours.
+
+    Only LocalDataSnapshot.cs names a LiteDB type, and only inside one method body. If this dll
+    ever fails to reach the packaged zip, that method throws when it is first called and reports
+    "import dates unavailable" rather than taking the whole plugin down with it.
+  -->
+  <ItemGroup>
+    <PackageReference Include="LiteDB" Version="[5.0.21]" />
+    <PackageReference Include="System.IO.Hashing" Version="[9.0.0]" />
+  </ItemGroup>
+
+</Project>

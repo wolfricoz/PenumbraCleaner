@@ -1,0 +1,26 @@
+{
+  "Author": "rico",
+  "Name": "Those Damn Mods",
+  "InternalName": "ThoseDamnMods",
+  "AssemblyVersion": "0.3.0.0",
+  "Description": "A librarian for a Penumbra library that has outgrown Penumbra's own window.\n\n- Lists every mod with its author, version, type, size and which collections use it\n- One ranked queue of what is safe to clear out, with every reason and how certain it is\n- Says whether you could download a mod again, so the ones you could not are pushed down that list\n- Finds duplicates: byte-identical re-imports, superseded versions, and disabled copies already covered by something else\n- Finds files inside mod folders that no option ever loads\n- Checks which of your Glamourer outfits will actually have their mods switched on, and which collection each was built for\n- Files mods into folders by author, import date, type or collection, one scheme at a time\n- Every move is previewed as a diff first, and the whole layout is snapshotted so one click puts it back\n- Clean-up disables and files away rather than deleting; deletion is separate, backed up first, and deliberate\n- Puts any mod back from a backup it wrote, and reports what changed between scans\n- Optional: tags written by a local LLM you are already running, on a loopback address only\n- Exports the whole picture as markdown or CSV\n\nNeeds Penumbra. Glamourer is optional. Reads Penumbra's own files and never writes inside its config folder; the only thing it ever removes from a mod folder is a spare file you picked, after backing the mod up.",
+  "ApplicableVersion": "any",
+  "Tags": [
+    "penumbra",
+    "mods",
+    "cleanup",
+    "duplicates",
+    "library",
+    "glamourer"
+  ],
+  "CategoryTags": [
+    "Utility"
+  ],
+  "DalamudApiLevel": 15,
+  "LoadRequiredState": 0,
+  "LoadSync": false,
+  "CanUnloadAsync": false,
+  "LoadPriority": 0,
+  "Punchline": "Eight hundred mods. You use forty.",
+  "AcceptsFeedback": false
+}

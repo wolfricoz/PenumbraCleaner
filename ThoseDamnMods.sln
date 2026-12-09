@@ -1,0 +1,28 @@
+
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-0301-11D3-9C58-00C04F79EFBE}") = "ThoseDamnMods", "ThoseDamnMods\ThoseDamnMods.csproj", "{D4E5F607-0000-4000-8000-00000000FFD1}"
+EndProject
+Project("{FAE04EC0-0301-11D3-9C58-00C04F79EFBE}") = "ThoseDamnMods.Tests", "ThoseDamnMods.Tests\ThoseDamnMods.Tests.csproj", "{D4E5F607-0000-4000-8000-00000000FFD2}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|x64 = Debug|x64
+		Release|x64 = Release|x64
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{D4E5F607-0000-4000-8000-00000000FFD1}.Debug|x64.ActiveCfg = Debug|x64
+		{D4E5F607-0000-4000-8000-00000000FFD1}.Debug|x64.Build.0 = Debug|x64
+		{D4E5F607-0000-4000-8000-00000000FFD1}.Release|x64.ActiveCfg = Release|x64
+		{D4E5F607-0000-4000-8000-00000000FFD1}.Release|x64.Build.0 = Release|x64
+		{D4E5F607-0000-4000-8000-00000000FFD2}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{D4E5F607-0000-4000-8000-00000000FFD2}.Debug|x64.Build.0 = Debug|Any CPU
+		{D4E5F607-0000-4000-8000-00000000FFD2}.Release|x64.ActiveCfg = Release|Any CPU
+		{D4E5F607-0000-4000-8000-00000000FFD2}.Release|x64.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal

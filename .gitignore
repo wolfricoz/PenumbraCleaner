@@ -1,0 +1,7 @@
+bin/
+obj/
+.idea/
+.vs/
+
+# The built zip is published from here, so it is deliberately tracked.
+!dist/latest.zip

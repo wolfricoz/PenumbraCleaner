@@ -1,0 +1,67 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>ThoseDamnMods.Tests</RootNamespace>
+    <AssemblyName>ThoseDamnMods.Tests</AssemblyName>
+  </PropertyGroup>
+
+  <!--
+    Links the pure logic from the plugin rather than referencing the plugin assembly, which would
+    drag in Dalamud and make the tests unrunnable outside the game. Anything that touches Svc, the
+    file system or ImGui stays out, which is also what keeps that logic honest about its inputs.
+  -->
+  <ItemGroup>
+    <Compile Include="..\ThoseDamnMods\Models\Enums.cs" Link="Linked\Enums.cs" />
+    <Compile Include="..\ThoseDamnMods\Models\Containers.cs" Link="Linked\Containers.cs" />
+    <Compile Include="..\ThoseDamnMods\Models\ModFacts.cs" Link="Linked\ModFacts.cs" />
+    <Compile Include="..\ThoseDamnMods\Models\Analysis.cs" Link="Linked\Analysis.cs" />
+    <Compile Include="..\ThoseDamnMods\Models\Digest.cs" Link="Linked\Digest.cs" />
+    <Compile Include="..\ThoseDamnMods\Models\PathRules.cs" Link="Linked\PathRules.cs" />
+    <Compile Include="..\ThoseDamnMods\Models\GamePathSet.cs" Link="Linked\GamePathSet.cs" />
+    <Compile Include="..\ThoseDamnMods\Services\Disk\ModContainerParser.cs" Link="Linked\ModContainerParser.cs" />
+    <Compile Include="..\ThoseDamnMods\Services\Disk\ModMetaParser.cs" Link="Linked\ModMetaParser.cs" />
+    <Compile Include="..\ThoseDamnMods\Models\UsageFacts.cs" Link="Linked\UsageFacts.cs" />
+    <Compile Include="..\ThoseDamnMods\Services\Analysis\Categoriser.cs" Link="Linked\Categoriser.cs" />
+    <Compile Include="..\ThoseDamnMods\Services\Analysis\AgeBuckets.cs" Link="Linked\AgeBuckets.cs" />
+    <Compile Include="..\ThoseDamnMods\Services\Analysis\UsageAnalyser.cs" Link="Linked\UsageAnalyser.cs" />
+    <Compile Include="..\ThoseDamnMods\Models\BackupFacts.cs" Link="Linked\BackupFacts.cs" />
+    <Compile Include="..\ThoseDamnMods\Services\Analysis\PriorUse.cs" Link="Linked\PriorUse.cs" />
+    <Compile Include="..\ThoseDamnMods\Services\Disk\ModArchiver.cs" Link="Linked\ModArchiver.cs" />
+    <Compile Include="..\ThoseDamnMods\Models\MovePlan.cs" Link="Linked\MovePlan.cs" />
+    <Compile Include="..\ThoseDamnMods\Models\Guards.cs" Link="Linked\Guards.cs" />
+    <Compile Include="..\ThoseDamnMods\Models\Provenance.cs" Link="Linked\Provenance.cs" />
+    <Compile Include="..\ThoseDamnMods\Models\Protection.cs" Link="Linked\Protection.cs" />
+    <Compile Include="..\ThoseDamnMods\Models\Format.cs" Link="Linked\Format.cs" />
+    <Compile Include="..\ThoseDamnMods\Models\ScanLog.cs" Link="Linked\ScanLog.cs" />
+    <Compile Include="..\ThoseDamnMods\Models\Orphans.cs" Link="Linked\Orphans.cs" />
+    <Compile Include="..\ThoseDamnMods\Services\Analysis\OrphanRules.cs" Link="Linked\OrphanRules.cs" />
+    <Compile Include="..\ThoseDamnMods\Services\Analysis\ScanDiffer.cs" Link="Linked\ScanDiffer.cs" />
+    <Compile Include="..\ThoseDamnMods\Services\Organise\SortSchemes.cs" Link="Linked\SortSchemes.cs" />
+    <Compile Include="..\ThoseDamnMods\Services\Organise\MovePlanner.cs" Link="Linked\MovePlanner.cs" />
+    <Compile Include="..\ThoseDamnMods\Models\Duplicates.cs" Link="Linked\Duplicates.cs" />
+    <Compile Include="..\ThoseDamnMods\Models\VersionNumber.cs" Link="Linked\VersionNumber.cs" />
+    <Compile Include="..\ThoseDamnMods\Services\Analysis\DuplicateFinder.cs" Link="Linked\DuplicateFinder.cs" />
+    <Compile Include="..\ThoseDamnMods\Services\Organise\CleanupPlanner.cs" Link="Linked\CleanupPlanner.cs" />
+    <Compile Include="..\ThoseDamnMods\Models\Designs.cs" Link="Linked\Designs.cs" />
+    <Compile Include="..\ThoseDamnMods\Services\Analysis\DesignMatcher.cs" Link="Linked\DesignMatcher.cs" />
+
+    <!--
+      Linked even though it does file IO, like ModArchiver above and for a similar reason: it is
+      the only part of the Glamourer check that cannot be confirmed any other way. The matcher is
+      pure and the item lookup needs the running game, so if the files on disk do not parse here,
+      nothing catches it before the feature is in front of someone.
+    -->
+    <Compile Include="..\ThoseDamnMods\Services\Glamourer\DesignFileReader.cs" Link="Linked\DesignFileReader.cs" />
+
+    <!--
+      Does real file IO, unlike everything else linked here, and is linked anyway. It is the only
+      thing between a ticked checkbox and an irreversible deletion, so "the backup really contains
+      the mod's bytes" has to be a check that runs rather than a claim in a comment.
+    -->
+  </ItemGroup>
+
+</Project>
