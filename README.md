@@ -99,6 +99,13 @@ Before a single mod is removed:
 4. The zip also records **which collections each mod was switched on in**, so putting it back can
    switch it back on where it was.
 
+**It runs in the background.** Packing a backup compresses every byte of every mod, which on this
+library measures about 90 MB/s — so deleting a large selection is **minutes, not seconds**. Both
+phases get their own progress bar and a Stop button, and the game keeps running throughout; you can
+close the window and carry on. Stopping during the packing leaves everything untouched, and
+stopping during the deleting leaves the rest of the mods alone, because the backup is already
+written and verified by then.
+
 The zip's path, mod count and size are printed in chat, not just the log. **"Put a mod back"**
 lists your backups, takes the `.pmp` out for you, hands it to Penumbra, and — if you leave the box
 ticked — switches it back on in the collections it came from.
@@ -193,5 +200,5 @@ dotnet build "ThoseDamnMods.sln" -c Release
 dotnet run --project "ThoseDamnMods.Tests"
 ```
 
-680 checks, and the test exe returns non-zero on any failure. Pointing the two smoke tests at a
+683 checks, and the test exe returns non-zero on any failure. Pointing the two smoke tests at a
 real library and a real Glamourer folder takes it to 841.

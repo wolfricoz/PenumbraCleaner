@@ -33,6 +33,7 @@ public sealed class MainWindow : Window
     }
 
     private readonly AnalysisEngine engine;
+    private readonly Cleaner cleaner;
     private readonly PenumbraIpc penumbra;
     private readonly HomeTab home;
     private readonly OverviewTab overview;
@@ -64,6 +65,8 @@ public sealed class MainWindow : Window
         this.checker = checker;
 
         overview = new OverviewTab(engine, penumbra, tags);
+        this.cleaner = cleaner;
+
         unused = new UnusedTab(engine, penumbra, cleaner, restorer);
 
         // The queue ranks what to clear out; the Not-in-use tab is what acts. Wiring one to the
@@ -302,13 +305,24 @@ public sealed class MainWindow : Window
 
     private void DrawIdle(AnalysisSnapshot? snapshot)
     {
-        // A scan the user asks for is a scan: Penumbra re-asked, every meta.json re-read, every
-        // digest recomputed. The cache exists for the rescan that follows an apply, not to make a
-        // deliberate press of this button quietly cheap.
-        if (ImGui.Button(snapshot is null ? "Scan the library" : "Scan again")) engine.Start(full: true);
+        // Not while mods are being deleted. This used to be impossible to press at the wrong
+        // moment, because deleting blocked the whole game until it finished; now that it runs in
+        // the background there is a window of minutes in which a scan would be reading a library
+        // that is actively shrinking, and would finish by publishing a snapshot full of mods that
+        // no longer exist. One is queued at the end of the deletion anyway.
+        var busy = cleaner.IsDeleting;
+
+        using (ImRaii.Disabled(busy))
+        {
+            if (ImGui.Button(snapshot is null ? "Scan the library" : "Scan again"))
+                engine.Start(full: true);
+        }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Reads everything again from scratch, reusing nothing.");
+            ImGui.SetTooltip(busy
+                ? "Not while mods are being deleted — the library is changing underneath. A scan "
+                  + "runs by itself when it finishes."
+                : "Reads everything again from scratch, reusing nothing.");
 
         ImGui.SameLine();
 

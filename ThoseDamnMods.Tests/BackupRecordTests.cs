@@ -31,6 +31,7 @@ public static class BackupRecordTests
         {
             RoundTrip(scratch);
             TheReaderLooksForWhatTheWriterWrote();
+            ProgressIsReportedPerMod(scratch);
         }
         finally
         {
@@ -129,6 +130,42 @@ public static class BackupRecordTests
         foreach (var field in new[] { "\"EnabledIn\"", "\"Id\"", "\"Name\"" })
             Harness.Check($"the reader names {field}",
                 text.Contains(field, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// The packing reports progress, because without it the UI cannot show any.
+    /// </summary>
+    //
+    // Worth a check of its own after what this cost: deleting 254 mods compresses every byte of
+    // every one of them, which is minutes of work, and it used to run inside the button press with
+    // no way to see it or stop it. The game froze hard enough to look crashed. A silent callback
+    // is now the difference between a progress bar and that, so it is held to counting exactly the
+    // mods that really went in - the ones the backup will let you delete.
+    private static void ProgressIsReportedPerMod(string scratch)
+    {
+        Harness.Case("packing reports each mod as it goes in");
+
+        var modRoot = Path.Combine(scratch, "progress", "mods");
+
+        var mods = new List<ModRecord>();
+
+        for (var i = 0; i < 5; i++)
+        {
+            var mod = Mod($"mod-{i}", $"Mod {i}", "Someone");
+
+            Write(modRoot, mod);
+            mods.Add(mod);
+        }
+
+        var ticks = 0;
+
+        var result = new ModArchiver((_, _) => { }).Archive(
+            mods, modRoot, Path.Combine(scratch, "progress", "out.zip"),
+            CancellationToken.None, null, () => ticks++);
+
+        Harness.Check("the archive was written", result.Ok);
+        Harness.Equal("one tick per mod packed", 5, ticks);
+        Harness.Equal("which is every mod it says it backed up", result.Backed.Count, ticks);
     }
 
     // ------------------------------------------------------------------ fixtures

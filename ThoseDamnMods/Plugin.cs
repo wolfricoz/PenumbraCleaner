@@ -252,7 +252,7 @@ public sealed class Plugin : IDalamudPlugin
     private void SettleApi()
     {
         if (settledThisSession || !Config.SettleApiAutomatically) return;
-        if (!penumbra.Ready || engine.IsRunning) return;
+        if (!penumbra.Ready || engine.IsRunning || cleaner.IsDeleting) return;
         if (Config.ProbeSatisfied) return;
 
         var snapshot = engine.Current;

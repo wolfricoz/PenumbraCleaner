@@ -29,6 +29,30 @@ public sealed class Cleaner
 
     private readonly Dictionary<string, string> applied = new(StringComparer.OrdinalIgnoreCase);
 
+    // ---------------------------------------------------------------- deleting
+    //
+    // Deleting used to run to completion inside the button press, on the grounds that it was "a
+    // short, explicit list the user has had to tick". That was wrong, and the way it was wrong is
+    // measurable: packing the backup compresses every byte of every mod, which on this library
+    // runs at about 40 MB/s, and a selection of 254 mods is tens of gigabytes. One press froze the
+    // game for the better part of an hour - long enough that Windows calls it "not responding" and
+    // the obvious thing to do is kill it.
+    //
+    // So it is now shaped like everything else here: the packing happens on a worker, the sending
+    // happens a few per frame, and both can be cancelled.
+    private CancellationTokenSource? deleteCts;
+    private System.Threading.Tasks.Task<ArchiveResult>? packing;
+    private List<DeleteTicket> deleteQueue = [];
+    private List<ModRecord> deleteMods = [];
+    private IReadOnlySet<string> deleteBackedUp = new HashSet<string>();
+    private string deleteModRoot = "";
+    private long deleteSnapshotMs;
+    private int deleteCursor;
+    private int deleted;
+    private int deleteRefused;
+    private int packedSoFar;
+    private int packedTotal;
+
     private List<MoveRow> queue = [];
     private Dictionary<string, List<CleanupPlanner.CollectionSwitch>> disables = new();
     private int cursor;
@@ -53,6 +77,18 @@ public sealed class Cleaner
     public ArchiveResult? LastBackup { get; private set; }
 
     public bool IsApplying { get; private set; }
+
+    /// <summary>True from the moment Delete is pressed until the last mod is gone.</summary>
+    public bool IsDeleting { get; private set; }
+
+    /// <summary>True while the backup is still being written, before anything is sent.</summary>
+    public bool IsPacking => IsDeleting && packing is not null;
+
+    /// <summary>Mods packed so far, and in all, for the progress bar.</summary>
+    public (int Done, int Total) PackProgress => (packedSoFar, packedTotal);
+
+    /// <summary>Mods deleted so far, and in all.</summary>
+    public (int Done, int Total) DeleteProgress => (deleteCursor, deleteQueue.Count);
 
     public int Done => cursor;
 
@@ -180,6 +216,25 @@ public sealed class Cleaner
 
     public void Cancel()
     {
+        // Cancelling a deletion is safe at any point. During the packing nothing has been sent at
+        // all; during the sending the backup is already written and verified, so every mod still
+        // on the list is untouched and every mod off it is in the zip.
+        if (IsDeleting)
+        {
+            Svc.Log.Information(
+                $"TDMD: the deletion was cancelled after {deleted} of {deleteQueue.Count}.");
+
+            deleteCts?.Cancel();
+
+            // Mid-packing there is nothing to wind down on the frame thread: the worker sees the
+            // token, throws the half-written zip away and reports it, and the next tick finishes.
+            if (packing is null)
+                FinishDeleting($"stopped after {deleted} of {deleteQueue.Count}; "
+                             + "the backup still holds every one of them.", true);
+
+            return;
+        }
+
         if (!IsApplying) return;
 
         Svc.Log.Information($"TDMD: the clean-up was cancelled after {filed} of {queue.Count}.");
@@ -196,6 +251,8 @@ public sealed class Cleaner
     // library being left with forty mods filed away and still loading.
     public void Tick()
     {
+        if (IsDeleting) TickDelete();
+
         if (!IsApplying) return;
 
         if (!penumbra.Ready)
@@ -460,89 +517,199 @@ public sealed class Cleaner
     // ------------------------------------------------------------------ deleting
 
     /// <summary>
-    /// Deletes the mods on a ticket list. There is no undo and this makes no pretence of one.
+    /// Starts deleting the mods on a ticket list. There is no undo and this makes no pretence of one.
     /// </summary>
     //
-    // Not a queue and not frame-budgeted, unlike everything else here. Deleting is meant to be a
-    // short list a person has looked at: they ticked it, filed it away in a separate step, held
-    // Ctrl, and above five mods typed the count. Spreading that over frames would add a window in
-    // which half of it had happened, and buy nothing.
+    // Returns as soon as the backup has been handed to a worker, which is the whole point: see the
+    // note on the delete fields for what pressing this used to do to the game.
+    //
+    // The order is the safety property and it has not changed. Nothing is sent until a backup has
+    // been written AND read back, and a mod the backup could not account for is never deleted. A
+    // dry run packs the mods up too, because the question a dry run is asked to answer is whether
+    // the real thing would work, and the backup is the part of it that can fail.
     public string Delete(
         IReadOnlyList<DeleteTicket> tickets,
         IReadOnlyList<ModRecord> mods,
         string modRoot,
         long snapshotUnixMs)
     {
-        if (IsApplying) return "something else is still running.";
+        if (IsApplying || IsDeleting) return "something else is still running.";
 
         if (tickets.Count == 0) return "nothing is eligible, so nothing was deleted.";
 
-        // Before anything is sent, and the only way past this point is a backup that was written
-        // and then read back. A dry run packs the mods up too: the whole question a dry run is
-        // asked to answer is whether the real thing would work, and the backup is the part of it
-        // that can actually fail.
-        var (archive, backedUp) = BackUp(tickets, mods, modRoot);
+        var wanted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        if (!archive.Ok)
+        foreach (var ticket in tickets) wanted.Add(ticket.Directory);
+
+        var packList = new List<ModRecord>(wanted.Count);
+
+        foreach (var mod in mods)
+            if (wanted.Contains(mod.Directory)) packList.Add(mod);
+
+        deleteQueue = [.. tickets];
+        deleteMods = [.. mods];
+        deleteModRoot = modRoot;
+        deleteSnapshotMs = snapshotUnixMs;
+        deleteCursor = 0;
+        deleted = 0;
+        deleteRefused = 0;
+        packedSoFar = 0;
+        packedTotal = packList.Count;
+        consecutiveFailures = 0;
+
+        deleteCts = new CancellationTokenSource();
+        IsDeleting = true;
+        LastResult = "";
+        LastWasTrouble = false;
+
+        var destination = BackupPath();
+        var prior = PriorUseOf(packList);
+        var token = deleteCts.Token;
+
+        Svc.Log.Warning($"TDMD: packing {packList.Count} mod(s) into \"{destination}\" "
+                      + "before deleting anything.");
+
+        // The worker touches only files and the counter. Everything that talks to Penumbra waits
+        // for the frame thread in Tick.
+        packing = System.Threading.Tasks.Task.Run(() => new ModArchiver((message, ex) =>
+            {
+                if (ex is null) Svc.Log.Warning(message);
+                else Svc.Log.Error(ex, message);
+            })
+            .Archive(packList, modRoot, destination, token, prior,
+                     () => Interlocked.Increment(ref packedSoFar)), token);
+
+        return $"packing {packList.Count} mod(s) into a backup first — nothing is deleted yet.";
+    }
+
+    /// <summary>Moves a running deletion along. Called every frame, like the clean-up's own tick.</summary>
+    private void TickDelete()
+    {
+        // Phase one: wait for the backup. Checked rather than awaited, because this is the frame
+        // thread and the whole bug was blocking it.
+        if (packing is not null)
         {
-            LastResult = archive.Why;
-            LastWasTrouble = true;
+            if (!packing.IsCompleted) return;
 
-            Svc.Log.Error("TDMD: " + archive.Why);
+            var archive = Result(packing);
 
-            return archive.Why;
+            packing = null;
+
+            if (archive is null || !archive.Ok)
+            {
+                FinishDeleting(archive?.Why.Length > 0
+                    ? archive.Why
+                    : "the backup could not be written, so nothing was deleted.", true);
+
+                return;
+            }
+
+            LastBackup = archive;
+            deleteBackedUp = archive.Backed;
+
+            foreach (var problem in archive.Problems) Svc.Log.Warning("TDMD: " + problem);
+
+            return;
         }
 
-        LastBackup = archive;
-
-        foreach (var problem in archive.Problems) Svc.Log.Warning("TDMD: " + problem);
-
-        var deleted = 0;
-        var refused = 0;
-
-        foreach (var ticket in tickets)
+        if (deleteCts?.IsCancellationRequested == true)
         {
+            FinishDeleting($"stopped after {deleted} of {deleteQueue.Count}; "
+                         + "the backup still holds every one of them.", true);
+
+            return;
+        }
+
+        if (!penumbra.Ready)
+        {
+            FinishDeleting("Penumbra went away, so the rest were left alone.", true);
+            return;
+        }
+
+        if (deleteCursor >= deleteQueue.Count)
+        {
+            FinishDeleting("", deleteRefused > 0);
+            return;
+        }
+
+        // Sending is cheap next to packing, but it is still an IPC call per mod and there can be
+        // hundreds, so it gets the same frame budget as everything else.
+        var budget = Stopwatch.StartNew();
+
+        while (deleteCursor < deleteQueue.Count
+               && budget.Elapsed.TotalMilliseconds < Plugin.Config.FrameBudgetMs)
+        {
+            var ticket = deleteQueue[deleteCursor++];
+
             var result = gateway.Delete(
-                ticket, ticket.Directory, ticket.ModName, snapshotUnixMs, backedUp);
+                ticket, ticket.Directory, ticket.ModName, deleteSnapshotMs, deleteBackedUp);
 
-            if (result.Outcome == GateOutcome.DryRun)
+            if (result.Outcome == GateOutcome.DryRun || result.Ok)
             {
                 deleted++;
+                consecutiveFailures = 0;
                 continue;
             }
 
-            if (result.Ok)
-            {
-                deleted++;
-                continue;
-            }
-
-            refused++;
+            deleteRefused++;
+            consecutiveFailures++;
 
             Svc.Log.Error($"TDMD: refused to delete \"{ticket.Directory}\": {result.Detail}");
+
+            // The same give-up rule the clean-up uses. Three refusals in a row is Penumbra saying
+            // something systemic, and grinding through another two hundred will not improve it.
+            if (consecutiveFailures >= GiveUpAfter)
+            {
+                FinishDeleting($"stopped after {GiveUpAfter} refusals in a row — the log says why. "
+                             + "The backup holds everything.", true);
+
+                return;
+            }
         }
+    }
+
+    /// <summary>The worker's answer, or null if it threw.</summary>
+    private static ArchiveResult? Result(System.Threading.Tasks.Task<ArchiveResult> task)
+    {
+        if (task.IsCanceled) return ArchiveResult.Failed("the backup was cancelled.");
+
+        if (task.IsFaulted)
+        {
+            Svc.Log.Error(task.Exception, "TDMD: the backup threw.");
+
+            return ArchiveResult.Failed("the backup failed with an error, so nothing was deleted.");
+        }
+
+        return task.Result;
+    }
+
+    private void FinishDeleting(string trouble, bool wasTrouble)
+    {
+        IsDeleting = false;
+
+        deleteCts?.Dispose();
+        deleteCts = null;
+        packing = null;
 
         var summary = Plugin.Config.DryRun
             ? $"dry run: {deleted} mod(s) would have been deleted"
             : $"{deleted} mod(s) deleted";
 
-        if (refused > 0) summary += $", {refused} refused — the log says why";
+        if (deleteRefused > 0) summary += $", {deleteRefused} refused";
 
-        // The path goes in the result, not only the log. Someone who has just deleted forty mods
-        // should not have to go looking for the thing that can put them back.
-        summary += $". {archive.Backed.Count} mod(s) are in "
-                 + $"{System.IO.Path.GetFileName(archive.Path)} ({Format.Bytes(archive.Bytes)}), "
-                 + $"in {System.IO.Path.GetDirectoryName(archive.Path)}";
+        if (LastBackup is { } archive && archive.Path.Length > 0)
+            summary += $". {archive.Backed.Count} mod(s) are in "
+                     + $"{System.IO.Path.GetFileName(archive.Path)} "
+                     + $"({Format.Bytes(archive.Bytes)}), in "
+                     + $"{System.IO.Path.GetDirectoryName(archive.Path)}";
 
-        LastResult = summary + ".";
-        LastWasTrouble = refused > 0;
+        LastResult = summary + (trouble.Length > 0 ? $" — {trouble}" : ".");
+        LastWasTrouble = wasTrouble;
 
         Svc.Log.Warning("TDMD: " + LastResult);
 
         if (Plugin.Config.ReportToChat) Svc.Chat.Print("[TDMD] " + LastResult);
 
         if (!Plugin.Config.DryRun && deleted > 0) onApplied();
-
-        return LastResult;
     }
 }

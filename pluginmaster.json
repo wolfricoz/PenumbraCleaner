@@ -3,8 +3,8 @@
     "Author": "rico",
     "Name": "Those Damn Mods",
     "InternalName": "ThoseDamnMods",
-    "AssemblyVersion": "0.3.0.0",
-    "TestingAssemblyVersion": "0.3.0.0",
+    "AssemblyVersion": "0.3.1.0",
+    "TestingAssemblyVersion": "0.3.1.0",
     "Description": "A librarian for a Penumbra library that has outgrown Penumbra's own window.\n\n- Lists every mod with its author, version, type, size and which collections use it\n- One ranked queue of what is safe to clear out, with every reason and how certain it is\n- Says whether you could download a mod again, so the ones you could not are pushed down that list\n- Finds duplicates: byte-identical re-imports, superseded versions, and disabled copies already covered by something else\n- Finds files inside mod folders that no option ever loads\n- Checks which of your Glamourer outfits will actually have their mods switched on, and which collection each was built for\n- Files mods into folders by author, import date, type or collection, one scheme at a time\n- Every move is previewed as a diff first, and the whole layout is snapshotted so one click puts it back\n- Clean-up disables and files away rather than deleting; deletion is separate, backed up first, and deliberate\n- Puts any mod back from a backup it wrote, and reports what changed between scans\n- Optional: tags written by a local LLM you are already running, on a loopback address only\n- Exports the whole picture as markdown or CSV\n\nNeeds Penumbra. Glamourer is optional. Reads Penumbra's own files and never writes inside its config folder; the only thing it ever removes from a mod folder is a spare file you picked, after backing the mod up.",
     "Punchline": "Eight hundred mods. You use forty.",
     "ApplicableVersion": "any",
@@ -22,7 +22,7 @@
     ],
     "LoadPriority": 0,
     "AcceptsFeedback": false,
-    "Changelog": "Backups now record which collections each mod was switched on in, and a restore can switch it back on there. Deleting is presented as two named steps with live progress, and the ranked \"safe to delete\" list can hand its whole selection to the tab that acts on it. Penumbra's two undocumented API behaviours now settle themselves after the first scan instead of needing a command. Fixed two bugs that made explainer text overlap itself.",
+    "Changelog": "Deleting no longer freezes the game. The backup is packed on a worker thread with a progress bar and a Stop button, and the mods are removed a few per frame, so a selection of hundreds stays responsive instead of locking the client for the better part of an hour. Backups also pack about twice as fast now, for three percent more space.",
     "RepoUrl": "https://github.com/wolfricoz/PenumbraCleaner",
     "DownloadLinkInstall": "https://raw.githubusercontent.com/wolfricoz/PenumbraCleaner/main/dist/latest.zip",
     "DownloadLinkUpdate": "https://raw.githubusercontent.com/wolfricoz/PenumbraCleaner/main/dist/latest.zip",
@@ -30,6 +30,6 @@
     "IsHide": false,
     "IsTestingExclusive": false,
     "DownloadCount": 0,
-    "LastUpdate": 1796855211
+    "LastUpdate": 1797112813
   }
 ]

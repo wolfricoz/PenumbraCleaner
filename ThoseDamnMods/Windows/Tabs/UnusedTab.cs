@@ -116,6 +116,12 @@ public sealed class UnusedTab
             return;
         }
 
+        if (cleaner.IsDeleting)
+        {
+            DrawDeleting();
+            return;
+        }
+
         if (cleaner.Plan is not null)
         {
             DrawPreview(snapshot);
@@ -772,6 +778,59 @@ public sealed class UnusedTab
         else
             UiHelpers.TextColoured(UiHelpers.Muted,
                 $"{plan.Moves.SelectedCount} mod(s) will be filed away. Nothing is deleted.");
+    }
+
+    /// <summary>What a running deletion looks like, which is the whole reason it has a tick.</summary>
+    //
+    // Both phases get a bar, because they are nothing alike in length. The packing is every byte
+    // of every mod through a compressor at about 90 MB/s and is where essentially all the time
+    // goes; the sending afterwards is one call per mod and is over in moments. A single bar would
+    // sit at the start for the better part of an hour and then leap to the end.
+    private void DrawDeleting()
+    {
+        var packing = cleaner.IsPacking;
+
+        if (ImGui.Button("Stop###stopdelete")) cleaner.Cancel();
+
+        ImGui.SameLine();
+
+        UiHelpers.TextColoured(UiHelpers.Good, packing
+            ? "Nothing has been deleted yet — stopping now leaves everything exactly as it is."
+            : "The backup is written and checked; stopping now leaves the rest of the mods alone.");
+
+        ImGui.Spacing();
+
+        var (packed, toPack) = cleaner.PackProgress;
+        var (sent, toSend) = cleaner.DeleteProgress;
+
+        UiHelpers.TextColoured(packing ? UiHelpers.Warn : UiHelpers.Good, "1. Packing the backup");
+
+        ImGui.SameLine();
+
+        ImGui.ProgressBar(
+            toPack > 0 ? (float)packed / toPack : 0f, new Vector2(280, 0), $"{packed}/{toPack}");
+
+        if (packing)
+        {
+            ImGui.SameLine();
+            UiHelpers.TextColoured(UiHelpers.Muted, "compressing — this is the slow part");
+        }
+
+        UiHelpers.TextColoured(packing ? UiHelpers.Muted : UiHelpers.Warn, "2. Deleting");
+
+        ImGui.SameLine();
+
+        ImGui.ProgressBar(
+            toSend > 0 ? (float)sent / toSend : 0f, new Vector2(280, 0), $"{sent}/{toSend}");
+
+        ImGui.Spacing();
+
+        // The honest expectation, in the units the user can check against the bar above.
+        UiHelpers.TextColoured(UiHelpers.Muted, packing
+            ? "Every file of every mod is compressed into the backup before anything is removed, "
+              + "which on a large selection is minutes rather than seconds. The game keeps "
+              + "running; you can close this window and carry on."
+            : "Almost done.");
     }
 
     private void DrawApplying()
